@@ -35,7 +35,16 @@ Track key architectural and implementation decisions.
 **Trade-offs**: Torrents with temporarily unknown seed counts (`seederCount == -1`) are kept, so the guard errs on the side of retention.
 **References**: scripts/transmission-stalled-guard.sh, scripts/transmission-size-guard.sh, scripts/arr-missing-search.sh
 
-## [2026-08-01] RAID Scrub Rescheduled to Last Sunday of Month
+## [2026-09-12] Tailscale Redeployed — Boot Wrapper Crash-Loop Fix
+
+**Decision**: Redeploy Tailscale with custom `tailscaled` entrypoint, `--accept-dns=false`, and no `--advertise-tags`; authenticate interactively via `docker exec tailscale tailscale up`.
+**Context**: `tag:nas` was not authorized for self-assignment (auth failed). With the stock entrypoint, `tailscale up` in the boot wrapper timed out after 10s ("context deadline exceeded"), crashed the container (95 restarts), and each restart regenerated the node key — invalidating every login URL the user approved.
+**Options Considered**: Pre-auth key from Tailscale admin console; custom entrypoint running `tailscaled` directly with manual `docker exec ... tailscale up` login.
+**Choice**: Custom entrypoint (`tailscaled --state=... --socket=...`) + interactive exec login. No boot-time auth deadline, stable login URL, state persists across restarts.
+**Reasoning**: Avoids holding a long-lived auth key; container stays running while `NeedsLogin`, so the URL stays valid; state dir (`/share/Container/containerapp/tailscale`) preserves login after reboots.
+**Trade-offs**: `tag:nas` dropped — node is user-owned, not tag-owned; ACL changes for tag-based rules would need key-based re-auth. NAS DNS stays `10.1.1.1`/`1.1.1.1` because `--accept-dns=false` prevents MagicDNS resolv.conf takeover (see DNS outage entry above).
+**References**: Composer/tailscale.yaml, NAS Tailscale IP `100.103.19.49`
+
 ---
 ## [2026-09-12] NAS DNS Outage — Stale Tailscale resolv.conf
 

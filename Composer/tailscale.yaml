@@ -4,10 +4,12 @@ services:
     container_name: tailscale
     hostname: qnap
     network_mode: host
+    entrypoint: ["tailscaled", "--state=/var/lib/tailscale/tailscaled.state", "--socket=/run/tailscale/tailscaled.sock"]
     environment:
       - TS_STATE_DIR=/var/lib/tailscale
       - TS_AUTHKEY=${TS_AUTHKEY}
-      - TS_EXTRA_ARGS=--advertise-tags=tag:nas --ssh
+      - TS_USERSPACE=false
+      - TS_EXTRA_ARGS=--ssh --accept-dns=false
     volumes:
       - /share/Container/containerapp/tailscale:/var/lib/tailscale
       - /dev/net/tun:/dev/net/tun
