@@ -15,9 +15,9 @@ After each task, ask: Decision made? >10 tool calls? Feature done?
 None — resolved NAS DNS outage caused by stale Tailscale resolv.conf.
 
 ## Current Status
-- **Phase**: blocked
-- **Progress**: M5 LAN, Tailscale, public Plex, Qfinder, and WOL checks completed
-- **Blocking Issues**: NAS is unreachable at `10.1.1.5`; physical power/network state likely needs checking.
+- **Phase**: resolved
+- **Progress**: Transmission stall root-caused (dead trackers), remediation complete
+- **Blocking Issues**: none
 
 ## Context Summary
 QNAP NAS media management project. On 2026-09-09, M5 had LAN IP `10.1.1.127` and gateway `10.1.1.1`, but `10.1.1.5` had no ARP response, ping failed, SSH timed out, and Plex `32400` timed out. Tailscale showed `NAS5E8063` offline, last seen 2026-09-03. Qfinder WOL metadata confirmed `NAS5E8063` at `10.1.1.5` with MAC `24-5E-BE-5E-80-63`; WOL packets were sent to known QNAP MACs, but the NAS did not wake.
@@ -31,9 +31,9 @@ QNAP NAS media management project. On 2026-09-09, M5 had LAN IP `10.1.1.127` and
 | Use cases for local models.MD | Done | Physical access blocker record |
 
 ## Next Steps
-1. [ ] Check NAS physical power, Ethernet, switch/eero port, and front-panel link/activity lights
-2. [ ] Once reachable, verify `http://10.1.1.5:32400/identity`
-3. [ ] Verify `CODEX_LAN_ONLY` still allows TCP 32400
+1. [ ] Confirm Radarr/Sonarr missing searches pick up new healthy torrents over next hours
+2. [ ] Monitor `transmission-stalled-guard.log` for removals
+3. [ ] Watch for slow-downloading torrents with seederCount known >0 (real speeds expected now)
 
 ## Key Context to Preserve
 - QNAP IP: 10.1.1.5, SSH via `ssh -i ~/.ssh/qnap_rsa_key admin@10.1.1.5`

@@ -26,6 +26,17 @@ Track key architectural and implementation decisions.
 ```
 
 ---
+## [2026-09-12] Transmission Zero-Download Root Cause + Stalled Torrent Guard
+
+**Decision**: Diagnosed stalled downloads as zero-seeder torrents from dead public trackers (not network/VPN); purged 27 nodata/no-tracker torrents live, and added `scripts/transmission-stalled-guard.sh` cron'd every 30 min to auto-remove torrents with no seeders, no trackers, or "No data found" errors.
+**Context**: 53 torrents at 0 B/s; trackers reported 0 seeders; ~16 had deleted partial data. VPN guard, size guard, egress, and permissions all verified healthy.
+**Choice**: Purge + re-source via `arr-missing-search.sh` (Radarr/Sonarr searches queued) + recurring stalled guard modeled on `transmission-size-guard.sh`.
+**Reasoning**: Dead torrents squat download slots indefinitely; Arr indexers re-grab healthy releases.
+**Trade-offs**: Torrents with temporarily unknown seed counts (`seederCount == -1`) are kept, so the guard errs on the side of retention.
+**References**: scripts/transmission-stalled-guard.sh, scripts/transmission-size-guard.sh, scripts/arr-missing-search.sh
+
+## [2026-08-01] RAID Scrub Rescheduled to Last Sunday of Month
+---
 ## [2026-09-12] NAS DNS Outage — Stale Tailscale resolv.conf
 
 **Decision**: Restore `/etc/resolv.conf` to `nameserver 10.1.1.1` + `1.1.1.1` after Tailscale container was removed while its MagicDNS override (`100.100.100.100`) remained active.
