@@ -18,6 +18,7 @@ CONFIG_FILE="$SCRIPT_DIR/config.yaml"
 SLACK_WEBHOOK_URL=""
 SLACK_CHANNEL=""
 SLACK_USERNAME="Docker Auto-Update"
+EXCLUDE_SERVICES=""
 
 json_escape() {
     local string="$1"
@@ -41,6 +42,8 @@ load_config() {
         SLACK_WEBHOOK_URL=$(grep -A 5 "^slack:" "$CONFIG_FILE" | grep "webhook_url:" | sed 's/.*webhook_url: *"\(.*\)".*/\1/')
         SLACK_CHANNEL=$(grep -A 5 "^slack:" "$CONFIG_FILE" | grep "channel:" | sed 's/.*channel: *"\(.*\)".*/\1/' || echo "")
         SLACK_USERNAME=$(grep -A 5 "^slack:" "$CONFIG_FILE" | grep "username:" | sed 's/.*username: *"\(.*\)".*/\1/' || echo "Docker Auto-Update")
+        # Inline list, e.g. exclude_services: [filebot, tailscale]
+        EXCLUDE_SERVICES=$(grep "exclude_services:" "$CONFIG_FILE" | sed 's/.*\[\(.*\)\].*/\1/' | tr -d ' "' || echo "")
     fi
 }
 
@@ -357,6 +360,10 @@ main() {
     for compose_file in "$COMPOSER_DIR"/*.yaml; do
         if [ -f "$compose_file" ]; then
             service_name=$(basename "$compose_file" .yaml)
+            if [[ ",$EXCLUDE_SERVICES," == *",$service_name,"* ]]; then
+                log "Skipping $service_name (excluded in config)"
+                continue
+            fi
             update_service "$compose_file"
             result=$?
             

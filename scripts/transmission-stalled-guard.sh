@@ -2,12 +2,17 @@
 # Removes torrents stuck with zero seeders across all trackers, or with the
 # "No data found" error, so they don't squat slots forever. Modeled on
 # transmission-size-guard.sh. Cron every 30 min.
+# Incomplete, idle torrents older than MIN_AGE_HOURS are also removed when they
+# never got metadata or every reachable tracker reports 0 seeders.
+# DRY_RUN=1 logs candidates without removing.
 set -eu
 
 SECRET_FILE="${SECRET_FILE:-/share/CACHEDEV1_DATA/homes/admin/qnap/secrets/transmission-rpc.env}"
 LOG_FILE="${LOG_FILE:-/share/CACHEDEV1_DATA/homes/admin/qnap/logs/transmission-stalled-guard.log}"
 DOCKER="${DOCKER:-/share/CACHEDEV1_DATA/.qpkg/container-station/bin/docker}"
 CONTAINER="${CONTAINER:-transmission}"
+MIN_AGE_HOURS="${MIN_AGE_HOURS:-24}"
+DRY_RUN="${DRY_RUN:-0}"
 
 mkdir -p "$(dirname "$LOG_FILE")"
 
@@ -31,15 +36,20 @@ fi
 "$DOCKER" exec -i \
   -e TR_RPC_USER="$TR_RPC_USER" \
   -e TR_RPC_PASS="$TR_RPC_PASS" \
+  -e MIN_AGE_HOURS="$MIN_AGE_HOURS" \
+  -e DRY_RUN="$DRY_RUN" \
   "$CONTAINER" python3 - <<'PY' | while IFS= read -r line; do log "$line"; done
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 
 USER = os.environ["TR_RPC_USER"]
 RPC_PASS = os.environ["TR_RPC_PASS"]
 URL = "http://127.0.0.1:9091/transmission/rpc"
+MIN_AGE = float(os.environ.get("MIN_AGE_HOURS", "24")) * 3600
+DRY_RUN = os.environ.get("DRY_RUN", "0") == "1"
 
 manager = urllib.request.HTTPPasswordMgrWithDefaultRealm()
 manager.add_password(None, URL, USER, RPC_PASS)
@@ -64,9 +74,11 @@ def rpc(method, args=None):
         raise
 
 
-fields = ["id", "name", "error", "percentDone", "trackerStats"]
+fields = ["id", "name", "error", "percentDone", "trackerStats", "addedDate",
+          "rateDownload", "metadataPercentComplete"]
 torrents = rpc("torrent-get", {"fields": fields})["arguments"]["torrents"]
 stale = []
+now = time.time()
 for torrent in torrents:
     if torrent.get("error") == 3:  # TR_STAT local error ("No data found")
         stale.append((torrent["id"], "nodata", torrent))
@@ -75,9 +87,17 @@ for torrent in torrents:
     if not trackers:
         stale.append((torrent["id"], "notrackers", torrent))
         continue
-    if any(t.get("seederCount", -1) == -1 for t in trackers):
-        continue  # unknown seed count - still possible, keep it
-    if sum(max(t.get("seederCount", -1), 0) for t in trackers) == 0:
+    if (float(torrent.get("percentDone") or 0) >= 1
+            or torrent.get("rateDownload")
+            or now - (torrent.get("addedDate") or now) < MIN_AGE):
+        continue  # complete, downloading, or too new - keep it
+    if float(torrent.get("metadataPercentComplete") or 0) < 1:
+        stale.append((torrent["id"], "nometa", torrent))
+        continue
+    # Failed trackers report -1; judge on trackers that actually answered.
+    answered = [t for t in trackers
+                if t.get("lastAnnounceSucceeded") or t.get("lastScrapeSucceeded")]
+    if answered and max(t.get("seederCount", -1) for t in trackers) <= 0:
         stale.append((torrent["id"], "noseed", torrent))
 
 if not stale:
@@ -85,13 +105,16 @@ if not stale:
     raise SystemExit(0)
 
 ids = [entry[0] for entry in stale]
-rpc("torrent-stop", {"ids": ids})
-rpc("torrent-remove", {"ids": ids, "delete-local-data": True})
+if not DRY_RUN:
+    rpc("torrent-stop", {"ids": ids})
+    rpc("torrent-remove", {"ids": ids, "delete-local-data": True})
 
+action = "would_remove" if DRY_RUN else "removed_stale"
 for tid, reason, torrent in stale:
-    print(f"removed_stale id={tid} reason={reason} "
+    print(f"{action} id={tid} reason={reason} "
           f"percent={float(torrent.get('percentDone') or 0) * 100:.1f} "
           f"name={torrent['name']}")
 
-print(f"removed_count={len(stale)} checked={len(torrents)}")
+print(f"{'would_remove' if DRY_RUN else 'removed'}_count={len(stale)} "
+      f"checked={len(torrents)}")
 PY

@@ -11,7 +11,8 @@ slack:
 # Update settings
 update:
   # Services to exclude from updates (leave empty to update all)
-  exclude_services: []
+  # filebot: not deployed (needs licence, exits code 1)
+  exclude_services: [filebot]
   
   # Whether to remove old/unused images after update
   cleanup_images: true

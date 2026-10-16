@@ -26,6 +26,32 @@ Track key architectural and implementation decisions.
 ```
 
 ---
+## [2026-10-17] Indexer Health + Corrupt Episode
+
+**Decision**: Re-removed orphan Prowlarr indexer TorrentGalaxyClone (health still flagged it). Disabled RSS (search kept) on The Pirate Bay in Sonarr/Radarr/Readarr — TPB empty-query RSS returns no items, failing indexer tests. Readarr/Radarr indexers re-tested OK. `Call the Midwife - S12E08.mkv` had zeroed header (recovery corruption) — renamed `.mkv.corrupt`, Sonarr search triggered. Header scan of 4,063 TV/Movie files found no others.
+**Trade-offs**: Prowlarr full-sync may re-enable TPB RSS — recheck if indexer failures return. Delete `.corrupt` once replacement imports.
+
+## [2026-10-17] Library Permissions + Malware Cleanup
+
+**Decision**: `chown 1000:100` + `chmod 775` on 86 library dirs (82 TV, 4 Movies/movies) left `admin:administrators 755` by April reorg — Sonarr (uid 1000) got "Access denied" on import. Removed/blocklisted SNW S04E08 (.zipx) and mislabelled HotD S03E05-06. Deleted 4 leftover `.scr` payloads (~1.3GB each, Jul 2026) from `/share/Public/Complete/tv`.
+**Trade-offs**: 777 rejected as too permissive. Picard S01 (10 items) still importBlocked — needs manual import (mediainfo unreadable).
+
+## [2026-10-17] Auto-Update Redeployed + Cron Restored
+
+**Decision**: Copied `Auto Update/` + `Composer/` to NAS (missing since recovery). Installed weekly auto-update (Sun 2AM) + image cleanup (Sun 3AM) in `/etc/config/crontab`. Restored lost stalled-guard, exe-guard, raid-scrub cron lines. Implemented `exclude_services` (was ignored); excluded filebot. Removed dead Prowlarr indexer TorrentGalaxyClone.
+**Context**: Health check failed on missing auto-update; Sonarr/Radarr/Prowlarr updates pending.
+**Trade-offs**: Cron in `/etc/config/crontab` (persistent) — `crontab -` alone is lost on reboot. Backup `/etc/config/crontab.bak-20261017`. Slack webhook still placeholder.
+**References**: Auto Update/auto-update.sh, Auto Update/config.yaml
+
+## [2026-10-16] NAS DNS Outage — Native Tailscale QPKG MagicDNS
+
+**Decision**: Ran `tailscale set --accept-dns=false` on native Tailscale QPKG (node `nas5e8063`).
+**Context**: After reboot, App Center Tailscale QPKG started with CorpDNS=true, rewrote `/etc/resolv.conf` to `100.100.100.100` (not resolving). Docker Tailscale container crash-looped: TUN `tailscale0` busy (held by QPKG).
+**Choice**: Pref change persists in QPKG state; resolv.conf reverted to `127.0.1.1`. Backup at `/etc/resolv.conf.ts-hijack-20261016`.
+**Follow-up**: Kept container. QPKG stopped + `Enable FALSE` in qpkg.conf (no boot start). Container running, node `qnap` 100.103.19.49, CorpDNS=false.
+**Trade-offs**: Stale `nas5e8063` node remains in tailnet admin — remove manually. Re-enabling QPKG would re-break container.
+**References**: Composer/tailscale.yaml
+
 ## [2026-09-12] Transmission Zero-Download Root Cause + Stalled Torrent Guard
 
 **Decision**: Diagnosed stalled downloads as zero-seeder torrents from dead public trackers (not network/VPN); purged 27 nodata/no-tracker torrents live, and added `scripts/transmission-stalled-guard.sh` cron'd every 30 min to auto-remove torrents with no seeders, no trackers, or "No data found" errors.
