@@ -29,6 +29,7 @@ Track key architectural and implementation decisions.
 ## [2026-10-17] Indexer Health + Corrupt Episode
 
 **Decision**: Re-removed orphan Prowlarr indexer TorrentGalaxyClone (health still flagged it). Disabled RSS (search kept) on The Pirate Bay in Sonarr/Radarr/Readarr — TPB empty-query RSS returns no items, failing indexer tests. Readarr/Radarr indexers re-tested OK. `Call the Midwife - S12E08.mkv` had zeroed header (recovery corruption) — renamed `.mkv.corrupt`, Sonarr search triggered. Header scan of 4,063 TV/Movie files found no others.
+Fixed auto-update.sh: `set -e` aborted run when a service rolled back (exit 2) — remaining services skipped; rollback re-tagged new `:latest` to itself (backup tag now made from container image ID). Full run after fix: all 9 updated, no rollbacks.
 **Trade-offs**: Prowlarr full-sync may re-enable TPB RSS — recheck if indexer failures return. Delete `.corrupt` once replacement imports.
 
 ## [2026-10-17] Library Permissions + Malware Cleanup

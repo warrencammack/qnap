@@ -118,8 +118,14 @@ backup_current_image() {
     local current_image=$(docker inspect "$service_name" --format='{{.Config.Image}}' 2>/dev/null || echo "")
     
     if [ -n "$current_image" ]; then
-        docker tag "$current_image" "${current_image%:*}:backup-$(date +%Y%m%d-%H%M%S)" 2>/dev/null || true
-        echo "$current_image"
+        # Tag by image ID so rollback restores the pre-pull image, not the new :latest
+        local backup_tag="${current_image%:*}:backup-$(date +%Y%m%d-%H%M%S)"
+        local current_id=$(docker inspect "$service_name" --format='{{.Image}}' 2>/dev/null || echo "")
+        if docker tag "${current_id:-$current_image}" "$backup_tag" 2>/dev/null; then
+            echo "$backup_tag"
+        else
+            echo "$current_image"
+        fi
     fi
 }
 
@@ -364,8 +370,9 @@ main() {
                 log "Skipping $service_name (excluded in config)"
                 continue
             fi
-            update_service "$compose_file"
-            result=$?
+            # "|| result=$?" stops set -e aborting the loop on a rollback (2) or failure (1)
+            result=0
+            update_service "$compose_file" || result=$?
             
             case $result in
                 0)
