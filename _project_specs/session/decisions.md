@@ -26,6 +26,12 @@ Track key architectural and implementation decisions.
 ```
 
 ---
+## [2026-10-28] Fake-Release Loop + Import Lists Lost
+
+**Decision**: Ted Lasso S04E06/09/10 never arrived: every grab was a fake `.exe` torrent. exe-guard removed them in Transmission only, so Sonarr never blocklisted and kept re-grabbing the same fakes. Guard now removes via Sonarr/Radarr/Readarr queue API (`blocklist=true`, auto re-search), falls back to Transmission removal; also blocks `.7z`/`.zipx`. Added release profile "Block malware payloads" (regex ignore) in Sonarr + Radarr.
+**Context**: Import lists (Sonarr/Radarr: Plex Watchlist + Trakt user `warrencammack`; Readarr: Goodreads shelves Warren + Maddie) lost in May DB recreate — recovered from `lost+found` backups. Plex token 401, Trakt token expired, so lists need re-auth in UI. Readarr metadata server `api.bookinfo.club` is dead (Readarr retired) — book search returns nothing until metadata source changed.
+**Trade-offs**: `arr-missing-search.sh` exists but was never in cron (manual only) — needs scheduling.
+
 ## [2026-10-17] Indexer Health + Corrupt Episode
 
 **Decision**: Re-removed orphan Prowlarr indexer TorrentGalaxyClone (health still flagged it). Disabled RSS (search kept) on The Pirate Bay in Sonarr/Radarr/Readarr — TPB empty-query RSS returns no items, failing indexer tests. Readarr/Radarr indexers re-tested OK. `Call the Midwife - S12E08.mkv` had zeroed header (recovery corruption) — renamed `.mkv.corrupt`, Sonarr search triggered. Header scan of 4,063 TV/Movie files found no others.
