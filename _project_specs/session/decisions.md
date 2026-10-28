@@ -30,7 +30,8 @@ Track key architectural and implementation decisions.
 
 **Decision**: Ted Lasso S04E06/09/10 never arrived: every grab was a fake `.exe` torrent. exe-guard removed them in Transmission only, so Sonarr never blocklisted and kept re-grabbing the same fakes. Guard now removes via Sonarr/Radarr/Readarr queue API (`blocklist=true`, auto re-search), falls back to Transmission removal; also blocks `.7z`/`.zipx`. Added release profile "Block malware payloads" (regex ignore) in Sonarr + Radarr.
 **Context**: Import lists (Sonarr/Radarr: Plex Watchlist + Trakt user `warrencammack`; Readarr: Goodreads shelves Warren + Maddie) lost in May DB recreate — recovered from `lost+found` backups. Plex token 401, Trakt token expired, so lists need re-auth in UI. Readarr metadata server `api.bookinfo.club` is dead (Readarr retired) — book search returns nothing until metadata source changed.
-**Trade-offs**: `arr-missing-search.sh` exists but was never in cron (manual only) — needs scheduling.
+**Follow-up**: `arr-missing-search.sh` now scheduled daily 4am in `/etc/config/crontab` (backup `crontab.bak-20261028`).
+**Readarr**: tested rreading-glasses public servers 2026-10-28 — `api.bookinfo.pro` 404 on all paths, `hardcover.bookinfo.pro` 0 results/timeouts. Reverted metadataSource to "". Options: retry later, self-host, or migrate to Bookshelf fork.
 
 ## [2026-10-17] Indexer Health + Corrupt Episode
 
