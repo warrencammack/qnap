@@ -26,6 +26,12 @@ Track key architectural and implementation decisions.
 ```
 
 ---
+## [2026-10-30] Readarr Metadata — Self-hosted rreading-glasses
+
+**Decision**: Self-hosted rreading-glasses (Goodreads-backed, `blampe/rreading-glasses:latest`) + `postgres:17` as two apps (`Composer/rreading-glasses*.yaml`) on `app_network`. Readarr metadata source = `http://rreading-glasses:8788`. Book search works again.
+**Context**: Public `api.bookinfo.pro` 404 everywhere, `hardcover.bookinfo.pro` timing out; Hardcover variant needs custom Readarr image + fresh DB anyway.
+**Trade-offs**: Depends on Goodreads scraping. DB password generated on NAS in `Composer/rreading-glasses.env` (gitignored, chmod 600). DB not published. Existing files may need re-match via Library > Unmapped Files. Goodreads import lists still need UI re-auth.
+
 ## [2026-10-28] Fake-Release Loop + Import Lists Lost
 
 **Decision**: Ted Lasso S04E06/09/10 never arrived: every grab was a fake `.exe` torrent. exe-guard removed them in Transmission only, so Sonarr never blocklisted and kept re-grabbing the same fakes. Guard now removes via Sonarr/Radarr/Readarr queue API (`blocklist=true`, auto re-search), falls back to Transmission removal; also blocks `.7z`/`.zipx`. Added release profile "Block malware payloads" (regex ignore) in Sonarr + Radarr.

@@ -1,0 +1,16 @@
+services:
+  rreading-glasses-db:
+    image: postgres:17
+    container_name: rreading-glasses-db
+    env_file:
+      - ./rreading-glasses.env             # DB credentials - copy rreading-glasses.env.example and fill in
+    volumes:
+      - /share/Container/containerapp/rreading-glasses/db:/var/lib/postgresql/data
+    # No published ports - only rreading-glasses reaches it over app_network
+    restart: unless-stopped
+    networks:
+      - shared_network
+networks:
+  shared_network:
+    name: app_network
+    external: true
