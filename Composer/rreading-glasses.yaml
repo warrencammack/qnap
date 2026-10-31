@@ -7,11 +7,12 @@ services:
     entrypoint: ["/main", "serve"]
     command:
       - --upstream=www.goodreads.com
+      - --rpm=60                           # Throttle upstream; unlimited bursts got HTTP 403 from Goodreads
     env_file:
       - ./rreading-glasses.env             # DB credentials - copy rreading-glasses.env.example and fill in
     environment:
       - POSTGRES_HOST=rreading-glasses-db
-    mem_limit: 512m                        # Uses free memory as cache; cap it
+    mem_limit: 2g                          # Uses free memory as cache; 512m starved it (Readarr timeouts)
     ports:
       - 8788:8788
     restart: unless-stopped

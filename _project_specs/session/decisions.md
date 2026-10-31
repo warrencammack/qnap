@@ -26,6 +26,11 @@ Track key architectural and implementation decisions.
 ```
 
 ---
+## [2026-10-31] Readarr Throttle, FlareSolverr Port, Plex Lists
+
+**Decision**: rreading-glasses `--rpm=60` + `mem_limit: 2g` — unthrottled bursts got Goodreads AppSync HTTP 403, Readarr timed out adding authors. Root folder monitor set to `existing`/new `none` (was `all` — would grab whole bibliographies). Rescan: 61 authors, 29/156 files mapped, 127 unmapped; RefreshAuthor run to backfill works. Goodreads lists paused (enableAutomaticAdd=false) during rescan. FlareSolverr stuck "Created": stale dockerd allocation on host port 8191 — removed published port (Prowlarr uses `http://flaresolverr:8191` on app_network); 1337x/EZTV tests pass. Plex Watchlist lists (user-authenticated) given search-on-add; Radarr list was saved disabled — enabled.
+**Trade-offs**: Maddie Goodreads list needs her own sign-in (Goodreads 404s her shelves via Warren's token).
+
 ## [2026-10-30] Readarr Metadata — Self-hosted rreading-glasses
 
 **Decision**: Self-hosted rreading-glasses (Goodreads-backed, `blampe/rreading-glasses:latest`) + `postgres:17` as two apps (`Composer/rreading-glasses*.yaml`) on `app_network`. Readarr metadata source = `http://rreading-glasses:8788`. Book search works again.
