@@ -47,7 +47,13 @@ BASE = "http://readarr:8787/api/v1"
 KEY = os.environ["READARR_KEY"]
 DRY_RUN = os.environ.get("DRY_RUN", "0") == "1"
 THRESHOLD_MSG = "Book match is not close enough"
+SIMILAR_MSG = "Couldn't find similar book"
 NO_FILES_MSG = "No files found are eligible"
+
+
+def norm(text):
+    # Main title only, lowercase alphanumerics: "The DevOps Handbook: How..." -> "thedevopshandbook"
+    return "".join(ch for ch in text.lower().split(":")[0].split("?")[0] if ch.isalnum())
 
 
 def api(path, method="GET", body=None, params=None):
@@ -94,6 +100,37 @@ for item in queue:
                                      "importMode": "auto", "replaceExistingFiles": False})
         imported += 1
         print(f"force_import{' dry_run' if DRY_RUN else ''} files={len(files)} title={title}")
+
+    elif state == "importFailed" and msgs and all(SIMILAR_MSG in m for m in msgs) and item.get("bookId"):
+        # Readarr matched the author but no book. Import to the grabbed book only when the
+        # release name contains that book's title (guards wrong grabs, e.g. a sequel).
+        book = api(f"/book/{item['bookId']}")
+        if not norm(book["title"]) or norm(book["title"]) not in norm(title):
+            skipped += 1
+            print(f"skip_title_mismatch book={book['title']} title={title}")
+            continue
+        editions = api("/edition", params={"bookId": item["bookId"]})
+        edition = next((e for e in editions if e.get("monitored")), editions[0] if editions else None)
+        candidates = api("/manualimport", params={
+            "downloadId": item["downloadId"], "filterExistingFiles": "false",
+            "replaceExistingFiles": "false"})
+        files = [{
+            "path": c["path"], "authorId": item["authorId"], "bookId": item["bookId"],
+            "foreignEditionId": edition["foreignEditionId"], "quality": c.get("quality"),
+            "indexerFlags": c.get("indexerFlags", 0), "downloadId": item["downloadId"],
+            "disableReleaseSwitching": False}
+            for c in candidates
+            if edition and (c.get("author") or {}).get("id") == item["authorId"]
+            and all(SIMILAR_MSG in r.get("reason", "") for r in c.get("rejections", []))]
+        if not files:
+            skipped += 1
+            print(f"skip_no_clean_candidate title={title}")
+            continue
+        if not DRY_RUN:
+            api("/command", "POST", {"name": "ManualImport", "files": files,
+                                     "importMode": "auto", "replaceExistingFiles": False})
+        imported += 1
+        print(f"force_import_unmatched{' dry_run' if DRY_RUN else ''} files={len(files)} title={title}")
 
     elif state == "importPending" and msgs and any(NO_FILES_MSG in m for m in msgs):
         if not DRY_RUN:
