@@ -172,6 +172,23 @@ nano Composer/<service-name>.yaml
 - **Case Sensitivity**: Linux paths are case-sensitive - use exact case: `Public/Complete` not `public/complete`
 - **Container Restart Required**: Volume mount changes require `--force-recreate` to apply
 
+## Import Lists (Radarr / Sonarr)
+
+| List | Radarr | Sonarr | Notes |
+|---|---|---|---|
+| Plex Watchlist | id 1 | id 1 | User-authenticated; auto add + search on |
+| IMDb Watchlist (Watcharr) | id 2, `RSSImport` (RSS List) | id 2, Custom List | Added 2026-11-14; auto add + search on |
+
+- **Watcharr**: LunarWerx hosted service (https://watcharr.lunarwerx.com/) converts public IMDb watchlist into arr feeds. Only public IMDb URL sent — no NAS keys.
+  - Source: `https://www.imdb.com/user/p.wrwikblzdm35zewtxvyspvxora/watchlist/` (new `p.` profile format; Radarr's built-in IMDb list can't read it)
+  - Radarr feed (RSS): `https://watcharr.lunarwerx.com/radarr/p/p.wrwikblzdm35zewtxvyspvxora`
+  - Sonarr feed (JSON, TvdbId): `https://watcharr.lunarwerx.com/sonarr/p/p.wrwikblzdm35zewtxvyspvxora`
+  - Feed refresh needs Warren signed in at Watcharr with feed claimed (~15 min refresh); unclaimed = static snapshot.
+- **Settings** (copied from Plex lists): Radarr root `/movies/General`, quality profile 1, monitor `movieOnly`, min availability `released`. Sonarr root `/tv/General`, profile 1, monitor all, season folders on, standard series type.
+- **Poll intervals**: Radarr RSS list 12h, Sonarr custom list 6h. Watcharr's "Radarr"/"Sonarr" list types poll faster (15m/5m) if needed.
+- **API gotcha**: Radarr `RSSImport` URL field is `link` (not `rssUrl`); wrong field → test fails "List responded with html content".
+- **Unmatched**: Shows with no TVDB match are skipped by Watcharr (e.g. Care Bears 1985).
+
 ## Key Features
 
 - **Automated Updates**: Weekly container updates with health checks

@@ -159,3 +159,9 @@ Fixed auto-update.sh: `set -e` aborted run when a service rolled back (exit 2) �
 **Reasoning**: Keeps management and download service ports blocked while restoring Plex remote access.
 **Trade-offs**: Plex is now exposed through the router port-forward and must rely on Plex authentication and patching.
 **References**: scripts/nas-lan-only-firewall.sh
+
+## [2026-11-14] IMDb Watchlist via Watcharr
+
+**Decision**: Added "IMDb Watchlist (Watcharr)" import list to Radarr (RSS List, id 2) and Sonarr (Custom List, id 2) using LunarWerx hosted Watcharr feeds. Settings mirror Plex Watchlist lists. Auto add + search enabled after review; first sync added 184 movies (741→925, 186 expected) and 131 series (119→250).
+**Context**: Radarr only synced Plex Watchlist. IMDb `p.` profile URLs not readable by built-in IMDb list; direct IMDb fetch blocked by bot check.
+**Trade-offs**: Third-party hosted dependency (only public IMDb URL shared). Feed auto-refresh needs Watcharr sign-in/claim — status endpoint showed `autoRefreshing: false` on 2026-11-14, unverified. 131 series monitored all seasons = large backlog; turtle mode (7:30–23:30, 50 kB/s) kept.
