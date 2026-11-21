@@ -5,6 +5,7 @@
 #   lack ISBN/ASIN/format, so correct files score under the 80% threshold).
 # - importPending with "No files found are eligible" (zip/ad-only releases)
 #   removed + blocklisted so Readarr re-searches.
+# - importFailed with "Book already imported": removed from Transmission (no blocklist).
 # DRY_RUN=1 logs actions without changing anything. Cron hourly.
 set -eu
 
@@ -49,6 +50,7 @@ DRY_RUN = os.environ.get("DRY_RUN", "0") == "1"
 THRESHOLD_MSG = "Book match is not close enough"
 SIMILAR_MSG = "Couldn't find similar book"
 NO_FILES_MSG = "No files found are eligible"
+ALREADY_MSG = "Book already imported"
 
 
 def norm(text):
@@ -69,8 +71,9 @@ def messages(item):
     return [m for s in item.get("statusMessages", []) for m in s.get("messages", [])]
 
 
-queue = api("/queue", params={"pageSize": 1000})["records"]
-imported = blocklisted = skipped = 0
+queue = api("/queue", params={"pageSize": 1000, "includeUnknownAuthorItems": "true"})["records"]
+imported = blocklisted = skipped = removed = 0
+dropped = set()
 
 for item in queue:
     state = item.get("trackedDownloadState")
@@ -82,15 +85,30 @@ for item in queue:
             "downloadId": item["downloadId"], "filterExistingFiles": "false",
             "replaceExistingFiles": "false"})
         files = []
+        grabbed_edition = None
         for c in candidates:
             reasons = [r.get("reason", "") for r in c.get("rejections", [])]
+            if not all(THRESHOLD_MSG in r for r in reasons):
+                continue
             # Only override the match threshold, and only for the book that was grabbed.
-            if (c.get("book") or {}).get("id") == item["bookId"] and all(THRESHOLD_MSG in r for r in reasons):
-                files.append({
-                    "path": c["path"], "authorId": item["authorId"], "bookId": item["bookId"],
-                    "foreignEditionId": c.get("foreignEditionId"), "quality": c.get("quality"),
-                    "indexerFlags": c.get("indexerFlags", 0), "downloadId": item["downloadId"],
-                    "disableReleaseSwitching": False})
+            edition_id = c.get("foreignEditionId")
+            if (c.get("book") or {}).get("id") != item["bookId"]:
+                # Matched a different book by the author: use the grabbed book only when
+                # the release name contains its title (same guard as the branch below).
+                if grabbed_edition is None:
+                    book = api(f"/book/{item['bookId']}")
+                    editions = api("/edition", params={"bookId": item["bookId"]}) \
+                        if norm(book["title"]) and norm(book["title"]) in norm(title) else []
+                    grabbed_edition = next((e for e in editions if e.get("monitored")),
+                                           editions[0] if editions else {})
+                edition_id = grabbed_edition.get("foreignEditionId")
+                if not edition_id:
+                    continue
+            files.append({
+                "path": c["path"], "authorId": item["authorId"], "bookId": item["bookId"],
+                "foreignEditionId": edition_id, "quality": c.get("quality"),
+                "indexerFlags": c.get("indexerFlags", 0), "downloadId": item["downloadId"],
+                "disableReleaseSwitching": False})
         if not files:
             skipped += 1
             print(f"skip_no_clean_candidate title={title}")
@@ -132,11 +150,21 @@ for item in queue:
         imported += 1
         print(f"force_import_unmatched{' dry_run' if DRY_RUN else ''} files={len(files)} title={title}")
 
+    elif state == "importFailed" and any(ALREADY_MSG in m for m in msgs) \
+            and item["downloadId"] not in dropped:
+        dropped.add(item["downloadId"])  # multi-book releases share one download
+        # This download is in Readarr's import history, but Readarr flags the re-check as
+        # failed and never runs "remove completed". Library copy is separate, so drop it.
+        if not DRY_RUN:
+            api(f"/queue/{item['id']}", "DELETE", params={"removeFromClient": "true", "blocklist": "false"})
+        removed += 1
+        print(f"remove_already_imported{' dry_run' if DRY_RUN else ''} title={title}")
+
     elif state == "importPending" and msgs and any(NO_FILES_MSG in m for m in msgs):
         if not DRY_RUN:
             api(f"/queue/{item['id']}", "DELETE", params={"removeFromClient": "true", "blocklist": "true"})
         blocklisted += 1
         print(f"blocklist_no_book_files{' dry_run' if DRY_RUN else ''} title={title}")
 
-print(f"done queue={len(queue)} force_imported={imported} blocklisted={blocklisted} skipped={skipped}")
+print(f"done queue={len(queue)} force_imported={imported} blocklisted={blocklisted} removed={removed} skipped={skipped}")
 PY
