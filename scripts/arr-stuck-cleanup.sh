@@ -3,7 +3,10 @@
 # already in the library. Typical case: a season pack where Sonarr imported (moved)
 # the matched episodes, leaving the rest "No files found are eligible" forever, so
 # remove-completed never fires and the torrent sits in Transmission.
-# Only removes when EVERY episode/movie tied to the download already has a file.
+# Only removes when EVERY episode/movie tied to the download already has a file, or
+# (Sonarr) every video file actually in the download maps to episodes already in the
+# library: covers mislabelled "season packs" holding one episode, and imports stuck in
+# "importing" with "Destination already exists".
 # No blocklist. DRY_RUN=1 logs actions without changing anything. Cron hourly.
 set -eu
 
@@ -55,6 +58,14 @@ def api(base, key, path, method="GET", params=None):
     return json.loads(raw) if raw else None
 
 
+def files_in_library(name, base, key, download_id):
+    if name != "sonarr":
+        return False
+    files = api(base, key, "/manualimport", params={"downloadId": download_id, "filterExistingFiles": "false"})
+    # Any file Sonarr can't map (extras, bad names) blocks removal: a human should look.
+    return bool(files) and all(f.get("episodes") and all(e.get("hasFile") for e in f["episodes"]) for f in files)
+
+
 for name, base, key, unknown, has_file in (
     ("sonarr", "http://sonarr:8989/api/v3", os.environ["SONARR_KEY"], "includeUnknownSeriesItems",
      lambda base, key, item: api(base, key, f"/episode/{item['episodeId']}")["hasFile"]),
@@ -71,10 +82,13 @@ for name, base, key, unknown, has_file in (
     for download_id, items in by_download.items():
         title = items[0].get("title", "")
         target = "episodeId" if name == "sonarr" else "movieId"
-        # Unknown items (no episode/movie) or anything still importing are left alone.
-        if not all(i.get("trackedDownloadState") in STUCK and i.get(target) for i in items):
+        # Unknown items (no episode/movie) or a healthy in-progress import are left alone.
+        if not all((i.get("trackedDownloadState") in STUCK
+                    or (i.get("trackedDownloadState") == "importing"
+                        and i.get("trackedDownloadStatus") == "warning"))
+                   and i.get(target) for i in items):
             continue
-        if not all(has_file(base, key, i) for i in items):
+        if not (all(has_file(base, key, i) for i in items) or files_in_library(name, base, key, download_id)):
             kept += 1
             print(f"keep_missing_files app={name} title={title}")
             continue
