@@ -18,6 +18,7 @@ CONFIG_FILE="$SCRIPT_DIR/config.yaml"
 SLACK_WEBHOOK_URL=""
 SLACK_CHANNEL=""
 SLACK_USERNAME="Docker Auto-Update"
+EXCLUDE_SERVICES=""
 
 json_escape() {
     local string="$1"
@@ -41,6 +42,8 @@ load_config() {
         SLACK_WEBHOOK_URL=$(grep -A 5 "^slack:" "$CONFIG_FILE" | grep "webhook_url:" | sed 's/.*webhook_url: *"\(.*\)".*/\1/')
         SLACK_CHANNEL=$(grep -A 5 "^slack:" "$CONFIG_FILE" | grep "channel:" | sed 's/.*channel: *"\(.*\)".*/\1/' || echo "")
         SLACK_USERNAME=$(grep -A 5 "^slack:" "$CONFIG_FILE" | grep "username:" | sed 's/.*username: *"\(.*\)".*/\1/' || echo "Docker Auto-Update")
+        # Inline list, e.g. exclude_services: [filebot, tailscale]
+        EXCLUDE_SERVICES=$(grep "exclude_services:" "$CONFIG_FILE" | sed 's/.*\[\(.*\)\].*/\1/' | tr -d ' "' || echo "")
     fi
 }
 
@@ -115,8 +118,14 @@ backup_current_image() {
     local current_image=$(docker inspect "$service_name" --format='{{.Config.Image}}' 2>/dev/null || echo "")
     
     if [ -n "$current_image" ]; then
-        docker tag "$current_image" "${current_image%:*}:backup-$(date +%Y%m%d-%H%M%S)" 2>/dev/null || true
-        echo "$current_image"
+        # Tag by image ID so rollback restores the pre-pull image, not the new :latest
+        local backup_tag="${current_image%:*}:backup-$(date +%Y%m%d-%H%M%S)"
+        local current_id=$(docker inspect "$service_name" --format='{{.Image}}' 2>/dev/null || echo "")
+        if docker tag "${current_id:-$current_image}" "$backup_tag" 2>/dev/null; then
+            echo "$backup_tag"
+        else
+            echo "$current_image"
+        fi
     fi
 }
 
@@ -357,8 +366,13 @@ main() {
     for compose_file in "$COMPOSER_DIR"/*.yaml; do
         if [ -f "$compose_file" ]; then
             service_name=$(basename "$compose_file" .yaml)
-            update_service "$compose_file"
-            result=$?
+            if [[ ",$EXCLUDE_SERVICES," == *",$service_name,"* ]]; then
+                log "Skipping $service_name (excluded in config)"
+                continue
+            fi
+            # "|| result=$?" stops set -e aborting the loop on a rollback (2) or failure (1)
+            result=0
+            update_service "$compose_file" || result=$?
             
             case $result in
                 0)

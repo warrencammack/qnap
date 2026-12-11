@@ -26,6 +26,71 @@ Track key architectural and implementation decisions.
 ```
 
 ---
+## [2026-10-31] Readarr Throttle, FlareSolverr Port, Plex Lists
+
+**Decision**: rreading-glasses `--rpm=60` + `mem_limit: 2g` — unthrottled bursts got Goodreads AppSync HTTP 403, Readarr timed out adding authors. Root folder monitor set to `existing`/new `none` (was `all` — would grab whole bibliographies). Rescan: 61 authors, 29/156 files mapped, 127 unmapped; RefreshAuthor run to backfill works. Goodreads lists paused (enableAutomaticAdd=false) during rescan. FlareSolverr stuck "Created": stale dockerd allocation on host port 8191 — removed published port (Prowlarr uses `http://flaresolverr:8191` on app_network); 1337x/EZTV tests pass. Plex Watchlist lists (user-authenticated) given search-on-add; Radarr list was saved disabled — enabled.
+**Trade-offs**: Maddie Goodreads list needs her own sign-in (Goodreads 404s her shelves via Warren's token).
+
+## [2026-10-30] Readarr Metadata — Self-hosted rreading-glasses
+
+**Decision**: Self-hosted rreading-glasses (Goodreads-backed, `blampe/rreading-glasses:latest`) + `postgres:17` as two apps (`Composer/rreading-glasses*.yaml`) on `app_network`. Readarr metadata source = `http://rreading-glasses:8788`. Book search works again.
+**Context**: Public `api.bookinfo.pro` 404 everywhere, `hardcover.bookinfo.pro` timing out; Hardcover variant needs custom Readarr image + fresh DB anyway.
+**Trade-offs**: Depends on Goodreads scraping. DB password generated on NAS in `Composer/rreading-glasses.env` (gitignored, chmod 600). DB not published. Existing files may need re-match via Library > Unmapped Files. Goodreads import lists still need UI re-auth.
+
+## [2026-10-28] Fake-Release Loop + Import Lists Lost
+
+**Decision**: Ted Lasso S04E06/09/10 never arrived: every grab was a fake `.exe` torrent. exe-guard removed them in Transmission only, so Sonarr never blocklisted and kept re-grabbing the same fakes. Guard now removes via Sonarr/Radarr/Readarr queue API (`blocklist=true`, auto re-search), falls back to Transmission removal; also blocks `.7z`/`.zipx`. Added release profile "Block malware payloads" (regex ignore) in Sonarr + Radarr.
+**Context**: Import lists (Sonarr/Radarr: Plex Watchlist + Trakt user `warrencammack`; Readarr: Goodreads shelves Warren + Maddie) lost in May DB recreate — recovered from `lost+found` backups. Plex token 401, Trakt token expired, so lists need re-auth in UI. Readarr metadata server `api.bookinfo.club` is dead (Readarr retired) — book search returns nothing until metadata source changed.
+**Follow-up**: `arr-missing-search.sh` now scheduled daily 4am in `/etc/config/crontab` (backup `crontab.bak-20261028`).
+**Readarr**: tested rreading-glasses public servers 2026-10-28 — `api.bookinfo.pro` 404 on all paths, `hardcover.bookinfo.pro` 0 results/timeouts. Reverted metadataSource to "". Options: retry later, self-host, or migrate to Bookshelf fork.
+
+## [2026-10-17] Indexer Health + Corrupt Episode
+
+**Decision**: Re-removed orphan Prowlarr indexer TorrentGalaxyClone (health still flagged it). Disabled RSS (search kept) on The Pirate Bay in Sonarr/Radarr/Readarr — TPB empty-query RSS returns no items, failing indexer tests. Readarr/Radarr indexers re-tested OK. `Call the Midwife - S12E08.mkv` had zeroed header (recovery corruption) — renamed `.mkv.corrupt`, Sonarr search triggered. Header scan of 4,063 TV/Movie files found no others.
+Fixed auto-update.sh: `set -e` aborted run when a service rolled back (exit 2) — remaining services skipped; rollback re-tagged new `:latest` to itself (backup tag now made from container image ID). Full run after fix: all 9 updated, no rollbacks.
+**Trade-offs**: Prowlarr full-sync may re-enable TPB RSS — recheck if indexer failures return. Delete `.corrupt` once replacement imports.
+
+## [2026-10-17] Library Permissions + Malware Cleanup
+
+**Decision**: `chown 1000:100` + `chmod 775` on 86 library dirs (82 TV, 4 Movies/movies) left `admin:administrators 755` by April reorg — Sonarr (uid 1000) got "Access denied" on import. Removed/blocklisted SNW S04E08 (.zipx) and mislabelled HotD S03E05-06. Deleted 4 leftover `.scr` payloads (~1.3GB each, Jul 2026) from `/share/Public/Complete/tv`.
+**Trade-offs**: 777 rejected as too permissive. Picard S01 (10 items) still importBlocked — needs manual import (mediainfo unreadable).
+
+## [2026-10-17] Auto-Update Redeployed + Cron Restored
+
+**Decision**: Copied `Auto Update/` + `Composer/` to NAS (missing since recovery). Installed weekly auto-update (Sun 2AM) + image cleanup (Sun 3AM) in `/etc/config/crontab`. Restored lost stalled-guard, exe-guard, raid-scrub cron lines. Implemented `exclude_services` (was ignored); excluded filebot. Removed dead Prowlarr indexer TorrentGalaxyClone.
+**Context**: Health check failed on missing auto-update; Sonarr/Radarr/Prowlarr updates pending.
+**Trade-offs**: Cron in `/etc/config/crontab` (persistent) — `crontab -` alone is lost on reboot. Backup `/etc/config/crontab.bak-20261017`. Slack webhook still placeholder.
+**References**: Auto Update/auto-update.sh, Auto Update/config.yaml
+
+## [2026-10-16] NAS DNS Outage — Native Tailscale QPKG MagicDNS
+
+**Decision**: Ran `tailscale set --accept-dns=false` on native Tailscale QPKG (node `nas5e8063`).
+**Context**: After reboot, App Center Tailscale QPKG started with CorpDNS=true, rewrote `/etc/resolv.conf` to `100.100.100.100` (not resolving). Docker Tailscale container crash-looped: TUN `tailscale0` busy (held by QPKG).
+**Choice**: Pref change persists in QPKG state; resolv.conf reverted to `127.0.1.1`. Backup at `/etc/resolv.conf.ts-hijack-20261016`.
+**Follow-up**: Kept container. QPKG stopped + `Enable FALSE` in qpkg.conf (no boot start). Container running, node `qnap` 100.103.19.49, CorpDNS=false.
+**Trade-offs**: Stale `nas5e8063` node remains in tailnet admin — remove manually. Re-enabling QPKG would re-break container.
+**References**: Composer/tailscale.yaml
+
+## [2026-09-12] Transmission Zero-Download Root Cause + Stalled Torrent Guard
+
+**Decision**: Diagnosed stalled downloads as zero-seeder torrents from dead public trackers (not network/VPN); purged 27 nodata/no-tracker torrents live, and added `scripts/transmission-stalled-guard.sh` cron'd every 30 min to auto-remove torrents with no seeders, no trackers, or "No data found" errors.
+**Context**: 53 torrents at 0 B/s; trackers reported 0 seeders; ~16 had deleted partial data. VPN guard, size guard, egress, and permissions all verified healthy.
+**Choice**: Purge + re-source via `arr-missing-search.sh` (Radarr/Sonarr searches queued) + recurring stalled guard modeled on `transmission-size-guard.sh`.
+**Reasoning**: Dead torrents squat download slots indefinitely; Arr indexers re-grab healthy releases.
+**Trade-offs**: Torrents with temporarily unknown seed counts (`seederCount == -1`) are kept, so the guard errs on the side of retention.
+**References**: scripts/transmission-stalled-guard.sh, scripts/transmission-size-guard.sh, scripts/arr-missing-search.sh
+
+## [2026-09-12] Tailscale Redeployed — Boot Wrapper Crash-Loop Fix
+
+**Decision**: Redeploy Tailscale with custom `tailscaled` entrypoint, `--accept-dns=false`, and no `--advertise-tags`; authenticate interactively via `docker exec tailscale tailscale up`.
+**Context**: `tag:nas` was not authorized for self-assignment (auth failed). With the stock entrypoint, `tailscale up` in the boot wrapper timed out after 10s ("context deadline exceeded"), crashed the container (95 restarts), and each restart regenerated the node key — invalidating every login URL the user approved.
+**Options Considered**: Pre-auth key from Tailscale admin console; custom entrypoint running `tailscaled` directly with manual `docker exec ... tailscale up` login.
+**Choice**: Custom entrypoint (`tailscaled --state=... --socket=...`) + interactive exec login. No boot-time auth deadline, stable login URL, state persists across restarts.
+**Reasoning**: Avoids holding a long-lived auth key; container stays running while `NeedsLogin`, so the URL stays valid; state dir (`/share/Container/containerapp/tailscale`) preserves login after reboots.
+**Trade-offs**: `tag:nas` dropped — node is user-owned, not tag-owned; ACL changes for tag-based rules would need key-based re-auth. NAS DNS stays `10.1.1.1`/`1.1.1.1` because `--accept-dns=false` prevents MagicDNS resolv.conf takeover (see DNS outage entry above).
+**References**: Composer/tailscale.yaml, NAS Tailscale IP `100.103.19.49`
+
+---
 ## [2026-09-12] NAS DNS Outage — Stale Tailscale resolv.conf
 
 **Decision**: Restore `/etc/resolv.conf` to `nameserver 10.1.1.1` + `1.1.1.1` after Tailscale container was removed while its MagicDNS override (`100.100.100.100`) remained active.
@@ -94,3 +159,9 @@ Track key architectural and implementation decisions.
 **Reasoning**: Keeps management and download service ports blocked while restoring Plex remote access.
 **Trade-offs**: Plex is now exposed through the router port-forward and must rely on Plex authentication and patching.
 **References**: scripts/nas-lan-only-firewall.sh
+
+## [2026-11-14] IMDb Watchlist via Watcharr
+
+**Decision**: Added "IMDb Watchlist (Watcharr)" import list to Radarr (RSS List, id 2) and Sonarr (Custom List, id 2) using LunarWerx hosted Watcharr feeds. Settings mirror Plex Watchlist lists. Auto add + search enabled after review; first sync added 184 movies (741→925, 186 expected) and 131 series (119→250).
+**Context**: Radarr only synced Plex Watchlist. IMDb `p.` profile URLs not readable by built-in IMDb list; direct IMDb fetch blocked by bot check.
+**Trade-offs**: Third-party hosted dependency (only public IMDb URL shared). Feed auto-refresh needs Watcharr sign-in/claim — status endpoint showed `autoRefreshing: false` on 2026-11-14, unverified. 131 series monitored all seasons = large backlog; turtle mode (7:30–23:30, 50 kB/s) kept.

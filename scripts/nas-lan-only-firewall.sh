@@ -50,3 +50,29 @@ if ! $IPTABLES -C "$PARENT_CHAIN" -j "$CHAIN" 2>/dev/null; then
 else
   log "refreshed $CHAIN rules"
 fi
+
+# Docker-published container ports are DNAT'd and traverse FORWARD, not INPUT,
+# so the chain above never sees them. Apply the same LAN-only policy in DOCKER-USER
+# to new inbound (DNAT'd) sessions only; container egress and replies are untouched.
+DOCKER_CHAIN="${DOCKER_CHAIN:-CODEX_DOCKER_LAN_ONLY}"
+$IPTABLES -N "$DOCKER_CHAIN" 2>/dev/null || true
+$IPTABLES -F "$DOCKER_CHAIN"
+$IPTABLES -A "$DOCKER_CHAIN" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+$IPTABLES -A "$DOCKER_CHAIN" -m conntrack ! --ctstate DNAT -j RETURN
+# Transmission peers arrive via the VPN exit (tun2001); allow only those, keep WAN/br0 inbound blocked.
+$IPTABLES -A "$DOCKER_CHAIN" -i tun2001 -p tcp --dport 51413 -j RETURN
+$IPTABLES -A "$DOCKER_CHAIN" -i tun2001 -p udp --dport 51413 -j RETURN
+$IPTABLES -A "$DOCKER_CHAIN" -s "$GATEWAY_IP" -j LOG --log-prefix "CODEX_DOCKER_DROP_GW " --log-level 4
+$IPTABLES -A "$DOCKER_CHAIN" -s "$GATEWAY_IP" -j DROP
+$IPTABLES -A "$DOCKER_CHAIN" -s 10.0.0.0/8 -j RETURN
+$IPTABLES -A "$DOCKER_CHAIN" -s 172.16.0.0/12 -j RETURN
+$IPTABLES -A "$DOCKER_CHAIN" -s 192.168.0.0/16 -j RETURN
+$IPTABLES -A "$DOCKER_CHAIN" -s 100.64.0.0/10 -j RETURN
+$IPTABLES -A "$DOCKER_CHAIN" -j LOG --log-prefix "CODEX_DOCKER_DROP_IN " --log-level 4
+$IPTABLES -A "$DOCKER_CHAIN" -j DROP
+
+$IPTABLES -N DOCKER-USER 2>/dev/null || true
+if ! $IPTABLES -C DOCKER-USER -j "$DOCKER_CHAIN" 2>/dev/null; then
+  $IPTABLES -I DOCKER-USER 1 -j "$DOCKER_CHAIN"
+  log "installed $DOCKER_CHAIN jump in DOCKER-USER"
+fi

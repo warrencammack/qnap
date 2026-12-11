@@ -7,8 +7,7 @@ services:
       - LOG_HTML=false
       - CAPTCHA_SOLVER=none
       - TZ=Australia/Sydney
-    ports:
-      - 8191:8191
+    # No published port: Prowlarr uses http://flaresolverr:8191 over app_network
     restart: unless-stopped
     networks:
       - default
